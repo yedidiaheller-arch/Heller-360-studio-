@@ -272,8 +272,10 @@ let S={name:'',placeId:'',points:[],nadir:null};
 let sel=null, mode=null, linkFrom=null, tour=false;
 const blobs=new Map(), previews=new Map();
 let token=null, tokenExp=0, tokenClient=null;
+const DEFAULT_CLIENT_ID='891613765970-5tle9nnq8f8o24tov1hbpv4hv9v6fjt6.apps.googleusercontent.com';
 let clientId='';
 try{clientId=localStorage.getItem('h360_client')||''}catch(e){}
+if(!clientId)clientId=DEFAULT_CLIENT_ID;
 
 /* ---------- storage (IndexedDB for images, localStorage for meta) ---------- */
 let dbp=null;
@@ -648,7 +650,7 @@ function settings(){
   <li>ב-Authorized JavaScript origins מדביקים את הכתובת שלמעלה ← Create.</li>
   <li>מעתיקים את ה-Client ID ומדביקים כאן.</li></ol></details>
   <div class="row" style="margin-top:14px"><button class="pri" id="cSave">שמירה</button><button class="ghost" data-close>סגירה</button></div>`);
-  $('cSave').onclick=()=>{clientId=$('cid').value.trim();try{localStorage.setItem('h360_client',clientId)}catch(e){}token=null;closeModal();renderChecks();toast('נשמר')};
+  $('cSave').onclick=()=>{clientId=$('cid').value.trim()||DEFAULT_CLIENT_ID;try{localStorage.setItem('h360_client',clientId)}catch(e){}token=null;closeModal();renderChecks();toast('נשמר')};
 }
 $('bSet').onclick=settings;
 
