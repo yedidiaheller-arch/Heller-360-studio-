@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>הלר 360 · סטודיו סיורים</title>
+<meta name="theme-color" content="#121418">
+<meta name="description" content="סטודיו לבניית סיורי 360 ופרסום ל-Google Street View: העלאה, מיקום על המפה, יישור כיוון, חיבור נקודות ופרסום.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="הלר 360">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.css">
+<style>
+/* VOICE: כלי עבודה מקצועי, שקט ומדויק — כמו מכשיר מדידה בשטח
+   IDEA: מצפן של מודד: כל נקודה יודעת איפה היא ולאן היא מסתכלת
+   PICTURE: מפה + תמונת 360 חיה עם חיצים בדיוק כמו בגוגל
+   COLOUR/TYPE: גרפיט עמוק, אדום-אלמוג (הסוכך) כמבטא, טורקיז לחיבורים; Heebo
+   LAYOUT: רשימה | מפה | 360 במחשב; לשוניות תחתונות בטלפון */
+:root{--bg:#121418;--panel:#1a1d23;--line:#2a2f38;--ink:#eef0f3;--mute:#9aa3ae;--acc:#ff5a4e;--acc2:#3cc6d6;--ok:#5ad08a;--warn:#ffb648;--bad:#ff6b6b;--r:14px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Heebo,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:40px;padding:0 14px;background:#262a32;font-weight:500}
+button:hover{background:#30353f}button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+button.pri{background:var(--acc);color:#fff;font-weight:700}button.pri:hover{background:#ff7066}
+button.ghost{background:transparent;border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+input,select{background:#0f1115;border:1px solid var(--line);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px;width:100%}
+.muted{color:var(--mute)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{height:60px;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;white-space:nowrap}
+.brand svg{flex:none}
+.steps{display:flex;gap:6px;flex:1;justify-content:center;overflow-x:auto}
+.step{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:13px;color:var(--mute);white-space:nowrap;border:1px solid var(--line)}
+.step b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#2a2f38;font-size:12px}
+.step.done{color:var(--ink)}.step.done b{background:var(--ok);color:#0b1a10}
+.step.now{color:var(--ink);border-color:var(--acc)}.step.now b{background:var(--acc);color:#fff}
+#acct{white-space:nowrap}
+@media(max-width:900px){.steps{display:none}header{justify-content:space-between}}
+</style>
+<header>
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#ff5a4e" stroke-width="2.5"/><path d="M15 4 L19 15 L15 13 L11 15Z" fill="#ff5a4e"/><path d="M15 26 L11 15 L15 17 L19 15Z" fill="#3cc6d6"/></svg>
+    <span>הלר 360 · סטודיו סיורים</span>
+  </div>
+  <nav class="steps" id="steps"></nav>
+  <button id="bInstall" class="ghost" hidden>📲 התקנה</button>
+  <button id="acct" class="ghost">התחברות לגוגל</button>
+</header>
+
+<style>
+main{height:calc(100% - 60px);display:grid;grid-template-columns:330px minmax(0,1fr) minmax(0,1.1fr)}
+.pane{position:relative;overflow:hidden;border-inline-start:1px solid var(--line)}
+#side{overflow-y:auto;background:var(--panel);border:0;display:flex;flex-direction:column}
+.sec{padding:16px;border-bottom:1px solid var(--line)}
+.sec h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+.drop{border:2px dashed var(--line);border-radius:var(--r);padding:18px;text-align:center;cursor:pointer;transition:border-color .2s}
+.drop:hover,.drop.on{border-color:var(--acc)}
+.pt{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;padding:8px;border-radius:12px;cursor:pointer;border:1px solid transparent;margin-bottom:6px}
+.pt:hover{background:#20242b}.pt.sel{border-color:var(--acc);background:#22201f}
+.pt img{width:86px;height:43px;object-fit:cover;border-radius:8px;display:block}
+.pt .nm{font-weight:700;display:flex;gap:6px;align-items:center}
+.num{width:22px;height:22px;flex:none;border-radius:50%;background:var(--acc);color:#fff;font-size:12px;display:grid;place-items:center;font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{font-size:11.5px;padding:1px 8px;border-radius:99px;background:#262a32;color:var(--mute);white-space:nowrap}
+.chip.ok{background:#173323;color:var(--ok)}.chip.warn{background:#3a2a12;color:var(--warn)}.chip.bad{background:#3a1717;color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+label.f{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.checks li{margin:4px 0;font-size:13.5px}
+.checks{padding:0;margin:0;list-style:none}
+.checks li::before{content:"●";margin-inline-end:6px}
+.checks .ok::before{color:var(--ok)}.checks .warn::before{color:var(--warn)}.checks .bad::before{color:var(--bad)}
+.bar{height:8px;background:#262a32;border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:var(--acc2);transition:width .3s}
+</style>
+<main id="main" data-tab="list">
+<aside id="side" class="pane">
+  <div class="sec">
+    <h2>פרויקט</h2>
+    <input id="pname" placeholder="שם העסק / הסיור" aria-label="שם הפרויקט">
+    <label class="f" for="placeId">Place ID של העסק בגוגל (מומלץ — מצמיד את הסיור לכרטיס העסק)</label>
+    <input id="placeId" placeholder="ChIJ..." dir="ltr">
+    <div class="small muted" style="margin-top:4px"><a style="color:var(--acc2)" href="https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder" target="_blank" rel="noopener">איתור Place ID לפי שם העסק ↗</a></div>
+  </div>
+  <div class="sec">
+    <h2>תמונות 360 <span class="small muted" id="cnt"></span></h2>
+    <div class="drop" id="drop" tabindex="0" role="button">
+      <strong>גררו לכאן תמונות 360</strong><br><span class="small muted">או לחצו לבחירה · JPG ביחס 2:1</span>
+    </div>
+    <input type="file" id="file" accept="image/jpeg" multiple hidden>
+    <div id="list" style="margin-top:12px"></div>
+  </div>
+  <div class="sec" id="selBox" hidden>
+    <h2>נקודה נבחרת</h2>
+    <label class="f" for="ptName">שם</label><input id="ptName">
+    <label class="f">קומה (אופציונלי)</label>
+    <div class="row"><input id="lvNum" type="number" placeholder="מספר: 0 = קרקע" step="1"><input id="lvName" maxlength="3" placeholder="תווית: G / 1"></div>
+    <label class="f">כיוון מרכז התמונה: <b id="hdgVal">—</b></label>
+    <input id="hdg" type="range" min="0" max="359.9" step="0.5" style="padding:0" aria-label="כיוון">
+    <div class="row" style="margin-top:10px">
+      <button id="bPlace">📍 מקם על המפה</button>
+      <button id="bDel" class="ghost">מחיקה</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>בדיקת מוכנות</h2>
+    <ul class="checks" id="checks"></ul>
+  </div>
+  <div class="sec">
+    <h2>פרסום לגוגל מפות</h2>
+    <button id="bPub" class="pri" style="width:100%">פרסם סיור ל-Street View</button>
+    <div class="bar"><i id="pbar"></i></div>
+    <div id="plog" class="small muted" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:10px"><button id="bStat" class="ghost">רענון סטטוס</button><button id="bMine" class="ghost">התמונות שלי בגוגל</button></div>
+  </div>
+  <div class="sec">
+    <h2>כלים</h2>
+    <div class="row"><button id="bNadir" class="ghost">כיסוי חצובה בלוגו</button><button id="bSet" class="ghost">הגדרות</button></div>
+    <div class="row" style="margin-top:8px"><button id="bExp" class="ghost">ייצוא פרויקט</button><button id="bImp" class="ghost">ייבוא</button><button id="bNew" class="ghost">חדש</button></div>
+    <input type="file" id="impFile" accept=".json" hidden>
+  </div>
+</aside>
+
+<style>
+#mapPane{background:#0b0d10}
+#map{position:absolute;inset:0;direction:ltr}
+.mtools{position:absolute;top:12px;inset-inline:12px;z-index:500;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.mtools>*{pointer-events:auto;box-shadow:0 4px 14px #0008}
+.mtools .search{flex:1 1 200px;display:flex;gap:6px}
+.mtools button{background:#1a1d23ee;backdrop-filter:blur(6px)}
+.mtools button.on{background:var(--acc2);color:#062026;font-weight:700}
+.hint{position:absolute;bottom:14px;inset-inline:14px;z-index:500;background:#1a1d23ee;border:1px solid var(--acc2);padding:10px 14px;border-radius:12px;font-size:14px;display:none}
+.hint.on{display:block}
+.mk{position:relative;width:46px;height:46px}
+.mk .cone{position:absolute;inset:0;transition:transform .08s linear}
+.mk .dot{position:absolute;left:12px;top:12px;width:22px;height:22px;border-radius:50%;background:#ff5a4e;color:#fff;font:800 12px Heebo,sans-serif;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px #000a}
+.mk.sel .dot{background:#3cc6d6;color:#062026;transform:scale(1.15)}
+.mk.from .dot{outline:3px solid #ffb648}
+.dl{background:#0f1115dd;color:#eef0f3;border:0;font:600 11px Heebo,sans-serif;padding:1px 6px;border-radius:6px;box-shadow:none}
+.dl::before{display:none}
+.leaflet-container{background:#0b0d10;font-family:Heebo,sans-serif}
+</style>
+<section id="mapPane" class="pane">
+  <div id="map"></div>
+  <div class="mtools">
+    <div class="search"><input id="q" placeholder="חיפוש כתובת…"><button id="bQ">חפש</button></div>
+    <button id="mLink" title="לחיצה על שתי נקודות מחברת או מנתקת ביניהן">🔗 חיבור נקודות</button>
+    <button id="mAuto">✨ חיבור אוטומטי</button>
+    <button id="mLayer">מפה / לוויין</button>
+  </div>
+  <div class="hint" id="hint"></div>
+</section>
+
+<style>
+#viewPane{background:#000}
+#pano{position:absolute;inset:0;direction:ltr}
+.vempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:24px}
+.vtools{position:absolute;bottom:14px;inset-inline:14px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.vtools button{background:#1a1d23e6;backdrop-filter:blur(6px);box-shadow:0 4px 14px #0008}
+.vtools button.on{background:var(--acc2);color:#062026;font-weight:700}
+.compass{position:absolute;top:14px;inset-inline-start:14px;z-index:5;width:92px;height:92px;pointer-events:none}
+.vlabel{position:absolute;top:14px;inset-inline-end:14px;z-index:5;background:#1a1d23e6;padding:6px 12px;border-radius:10px;font-weight:700}
+.cross{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;z-index:4;pointer-events:none;display:none}
+.cross.on{display:block}
+.arr{width:64px;height:64px;cursor:pointer;position:absolute;left:0;top:0}
+.arr svg{width:64px;height:64px;filter:drop-shadow(0 3px 6px #000c);transition:transform .15s}
+.arr:hover svg{transform:scale(1.15)}
+.arr span{position:absolute;top:62px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#000a;color:#fff;font:600 12px Heebo,sans-serif;padding:1px 8px;border-radius:6px}
+.pnlm-container{background:#000}
+/* מצב ריק — עיצוב של זימרית */
+.welcome{max-width:430px;text-align:center;color:var(--ink)}
+.welcome h3{font-size:22px;margin:14px 0 6px;font-weight:800}
+.welcome p{color:var(--mute);margin:0 0 16px}
+.welcome .art{width:100%;max-width:340px;height:auto;display:block;margin:0 auto;border-radius:18px}
+.wsteps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 18px;padding:0;list-style:none;font-size:13px}
+.wsteps li{background:#1a1d23;border:1px solid var(--line);border-radius:12px;padding:10px 6px}
+.wsteps b{display:block;font-size:18px;margin-bottom:2px}
+.welcome .row{justify-content:center}.welcome .row>*{flex:0 1 auto}
+.empty-list{text-align:center;padding:14px 6px;color:var(--mute);font-size:13.5px}
+.empty-list svg{display:block;margin:0 auto 8px}
+.chip.demo{background:#2b2140;color:#c9a8ff}
+</style>
+<section id="viewPane" class="pane">
+  <div id="pano"></div>
+  <div class="vempty" id="vempty"><div class="welcome">
+    <svg class="art" viewBox="0 0 340 190" role="img" aria-label="איור: מצלמת 360 על חצובה עם חיצי ניווט">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3550"/><stop offset="1" stop-color="#121418"/></linearGradient>
+      <linearGradient id="gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3cc6d6"/><stop offset="1" stop-color="#1678b8"/></linearGradient></defs>
+      <rect width="340" height="190" rx="18" fill="url(#sky)"/>
+      <path d="M0 132 L70 104 L120 118 L190 92 L250 112 L340 96 L340 190 L0 190Z" fill="#1a1d23"/>
+      <ellipse cx="170" cy="150" rx="120" ry="22" fill="none" stroke="#3cc6d6" stroke-width="2" stroke-dasharray="5 6" opacity=".7"/>
+      <path d="M86 150 l16 -10 l0 6 l18 0 l0 8 l-18 0 l0 6z" fill="#ff5a4e"/><path d="M254 150 l-16 -10 l0 6 l-18 0 l0 8 l18 0 l0 6z" fill="#ff5a4e"/>
+      <path d="M170 92 L150 168 M170 92 L190 168 M170 92 L170 170" stroke="#9aa3ae" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="170" cy="70" r="26" fill="url(#gl)"/><circle cx="170" cy="70" r="10" fill="#121418"/><circle cx="174" cy="66" r="3" fill="#eef0f3"/>
+      <circle cx="58" cy="42" r="3" fill="#eef0f3" opacity=".7"/><circle cx="282" cy="30" r="2" fill="#eef0f3" opacity=".6"/><circle cx="246" cy="58" r="2.5" fill="#eef0f3" opacity=".5"/>
+    </svg>
+    <h3>בונים סיור 360 לגוגל מפות</h3>
+    <p>העלו תמונות 360, מקמו אותן על המפה, ישרו כיוון וחברו בחיצים, בדיוק כמו ב-Street View.</p>
+    <ol class="wsteps"><li><b>📤</b>העלאה</li><li><b>📍</b>מיקום וכיוון</li><li><b>🔗</b>חיבור ופרסום</li></ol>
+    <div class="row"><button class="pri" id="wUp">העלאת תמונות 360</button><button class="ghost" id="wDemo">נסו עם תמונת דוגמה</button></div>
+  </div></div>
+  <svg class="compass" id="compass" viewBox="0 0 92 92" hidden></svg>
+  <div class="vlabel" id="vlabel" hidden></div>
+  <svg class="cross" id="cross" viewBox="0 0 26 26"><path d="M13 0v9M13 17v9M0 13h9M17 13h9" stroke="#3cc6d6" stroke-width="2.5"/><circle cx="13" cy="13" r="2.5" fill="#ff5a4e"/></svg>
+  <div class="vtools" id="vtools" hidden>
+    <button id="vAlign" title="סובבו את התמונה כך שמשהו מוכר יהיה במרכז, ואז לחצו עליו במפה">🎯 יישור לפי המפה</button>
+    <button id="vNb">🧭 יישור לפי נקודה מחוברת</button>
+    <button id="vTour">▶ תצוגת סיור</button>
+  </div>
+</section>
+</main>
+
+<style>
+.tabs{display:none}
+@media(max-width:900px){
+  body{overflow:hidden}
+  main{grid-template-columns:1fr;height:calc(100% - 60px - 64px)}
+  main>.pane,main>#side{display:none;border:0;height:100%}
+  main[data-tab=list]>#side{display:flex;flex-direction:column}
+  main[data-tab=map]>#mapPane,main[data-tab=view]>#viewPane{display:block}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);height:64px;background:var(--panel);border-top:1px solid var(--line)}
+  .tabs button{border-radius:0;background:transparent;color:var(--mute);font-size:14px}
+  .tabs button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
+}
+.modal{position:fixed;inset:0;background:#000b;z-index:2000;display:none;place-items:center;padding:16px}
+.modal.on{display:grid}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(560px,100%);max-height:90vh;overflow:auto}
+.card h3{margin:0 0 10px;font-size:20px}
+.card ol{padding-inline-start:20px}.card li{margin:6px 0}
+.card code{background:#0f1115;padding:1px 6px;border-radius:6px;direction:ltr;unicode-bidi:embed}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.grid figure{margin:0;background:#0f1115;border-radius:10px;overflow:hidden;font-size:12px}
+.grid img{width:100%;height:75px;object-fit:cover;display:block}
+.grid figcaption{padding:6px 8px}
+#toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:#262a32;padding:10px 18px;border-radius:12px;z-index:3000;box-shadow:0 6px 20px #000a;display:none;max-width:90vw}
+#toast.on{display:block}
+</style>
+<nav class="tabs" id="tabs">
+  <button data-t="list" class="on">נקודות</button>
+  <button data-t="map">מפה</button>
+  <button data-t="view">360</button>
+</nav>
+<div class="modal" id="modal"><div class="card" id="mcard"></div></div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const API='https://streetviewpublish.googleapis.com/v1';
+const SCOPE='https://www.googleapis.com/auth/streetviewpublish';
+const MIN_MP=7.5, MAX_LINK=25;
+
+/* ---------- state ---------- */
+let S={name:'',placeId:'',points:[],nadir:null};
+let sel=null, mode=null, linkFrom=null, tour=false;
+const blobs=new Map(), previews=new Map();
+let token=null, tokenExp=0, tokenClient=null;
+let clientId='';
+try{clientId=localStorage.getItem('h360_client')||''}catch(e){}
+
+/* ---------- storage (IndexedDB for images, localStorage for meta) ---------- */
+let dbp=null;
+function db(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('h360',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+async function idb(op,k,v){try{const d=await db();return await new Promise((res,rej)=>{const t=d.transaction('img',op==='get'?'readonly':'readwrite').objectStore('img');const r=op==='get'?t.get(k):op==='put'?t.put(v,k):t.delete(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){return null}}
+function save(){try{localStorage.setItem('h360_proj',JSON.stringify(S))}catch(e){}}
+
+/* ---------- geo ---------- */
+const R2D=180/Math.PI,D2R=Math.PI/180;
+const n360=a=>((a%360)+360)%360, n180=a=>{a=n360(a);return a>180?a-360:a};
+function bearing(a,b){const f1=a.lat*D2R,f2=b.lat*D2R,dl=(b.lng-a.lng)*D2R;return n360(Math.atan2(Math.sin(dl)*Math.cos(f2),Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))*R2D)}
+function dist(a,b){const f1=a.lat*D2R,f2=b.lat*D2R,df=f2-f1,dl=(b.lng-a.lng)*D2R;const h=Math.sin(df/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2;return 2*6371000*Math.asin(Math.sqrt(h))}
+const P=id=>S.points.find(p=>p.id===id);
+const placed=p=>p&&p.lat!=null;
+const idx=p=>S.points.indexOf(p)+1;
+
+/* ---------- ui helpers ---------- */
+let tt;function toast(m,ms=3200){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),ms)}
+function modal(html){$('mcard').innerHTML=html;$('modal').classList.add('on')}
+function closeModal(){$('modal').classList.remove('on')}
+$('modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.dataset.close!=null)closeModal()});
+function ask(msg,yes='אישור'){return new Promise(res=>{modal(`<h3>${esc(msg)}</h3><div class="row" style="margin-top:16px"><button class="pri" id="aY">${esc(yes)}</button><button class="ghost" id="aN">ביטול</button></div>`);$('aY').onclick=()=>{closeModal();res(true)};$('aN').onclick=()=>{closeModal();res(false)}})}
+function setTab(t){$('main').dataset.tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));setTimeout(()=>{map.invalidateSize();window.dispatchEvent(new Event('resize'))},60)}
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)setTab(t)};
+const mobile=()=>matchMedia('(max-width:900px)').matches;
+function hint(m){const h=$('hint');h.textContent=m||'';h.classList.toggle('on',!!m)}
+
+/* ---------- image intake ---------- */
+const enc=new TextEncoder(), dec=new TextDecoder('latin1');
+async function addFiles(files){
+  for(const f of files){
+    if(!/jpe?g$/i.test(f.name)&&f.type!=='image/jpeg'){toast(`${f.name}: רק קבצי JPG`);continue}
+    try{
+      const bmp=await createImageBitmap(f);const w=bmp.width,h=bmp.height;
+      const head=dec.decode(new Uint8Array(await f.slice(0,200000).arrayBuffer()));
+      const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      const c=document.createElement('canvas');c.width=320;c.height=160;c.getContext('2d').drawImage(bmp,0,0,320,160);
+      const p={id,demo:!!f.demo,name:f.name.replace(/\.[^.]+$/,'').slice(0,40),w,h,size:f.size,hasGPano:/GPano/.test(head),lat:null,lng:null,heading:0,headingSet:false,level:null,links:[],photoId:null,status:null,shareLink:null,dirty:true,thumb:c.toDataURL('image/jpeg',.7)};
+      bmp.close&&bmp.close();
+      S.points.push(p);blobs.set(id,f);await idb('put',id,f);
+      if(Math.abs(w/h-2)>.02)toast(`${p.name}: היחס ${w}×${h} — צריך 2:1 לתמונת 360`,5000);
+      if(!sel)select(id);
+    }catch(e){toast(`לא הצלחתי לקרוא את ${f.name}`)}
+  }
+  save();render();
+}
+$('drop').onclick=()=>$('file').click();
+$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')$('file').click()};
+$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+['dragover','dragenter'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('on')}));
+['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('on')}));
+$('drop').addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
+
+async function getBlob(id){if(blobs.has(id))return blobs.get(id);const b=await idb('get',id);if(b)blobs.set(id,b);return b}
+async function previewUrl(id){
+  if(previews.has(id))return previews.get(id);
+  const b=await getBlob(id);if(!b)return null;
+  const bmp=await createImageBitmap(b);const W=Math.min(4096,bmp.width);
+  const c=document.createElement('canvas');c.width=W;c.height=W/2;c.getContext('2d').drawImage(bmp,0,0,W,W/2);
+  const url=await new Promise(r=>c.toBlob(x=>r(URL.createObjectURL(x)),'image/jpeg',.9));
+  previews.set(id,url);return url;
+}
+
+/* ---------- list / side panel ---------- */
+function status(p){
+  const c=[];if(p.demo)c.push(['demo','דוגמה']);
+  const mp=p.w*p.h/1e6;
+  c.push(mp>=MIN_MP?['ok',`${mp.toFixed(1)}MP`]:['warn',`${mp.toFixed(1)}MP · יוגדל`]);
+  c.push(placed(p)?['ok','ממוקם']:['bad','לא ממוקם']);
+  c.push(p.headingSet?['ok',`כיוון ${Math.round(p.heading)}°`]:['warn','כיוון לא יושר']);
+  if(S.points.length>1)c.push(p.links.length?['ok',`${p.links.length} חיבורים`]:['bad','לא מחובר']);
+  if(p.photoId)c.push(p.status==='PUBLISHED'?['ok','מפורסם']:p.status==='REJECTED_UNKNOWN'?['bad','נדחה']:['warn',p.dirty?'שינויים לא פורסמו':'בעיבוד בגוגל']);
+  return c;
+}
+function renderList(){
+  $('cnt').textContent=S.points.length?`${S.points.length} נקודות`:'';
+  $('list').innerHTML=S.points.map((p,i)=>`<div class="pt${p.id===sel?' sel':''}" data-id="${p.id}"><img src="${p.thumb}" alt=""><div><div class="nm"><span class="num">${i+1}</span>${esc(p.name)}</div><div class="chips">${status(p).map(([k,t])=>`<span class="chip ${k}">${esc(t)}</span>`).join('')}</div></div></div>`).join('')||`<div class="empty-list"><svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="#2a2f38" stroke-width="3"/><ellipse cx="28" cy="28" rx="24" ry="8" fill="none" stroke="#3cc6d6" stroke-width="2"/><circle cx="28" cy="28" r="3.5" fill="#ff5a4e"/></svg>עוד אין נקודות בסיור.<br>העלו תמונות 360 או <a href="#" id="lDemo" style="color:var(--acc2)">נסו עם תמונת דוגמה</a>.</div>`;
+  const ld=$('lDemo');if(ld)ld.onclick=e=>{e.preventDefault();addDemo()};
+  const p=P(sel);$('selBox').hidden=!p;
+  if(p){$('ptName').value=p.name;$('hdg').value=p.heading;$('hdgVal').textContent=p.headingSet?Math.round(p.heading)+'°':'לא יושר';$('lvNum').value=p.level?.number??'';$('lvName').value=p.level?.name??''}
+}
+$('list').onclick=e=>{const d=e.target.closest('.pt');if(d){select(d.dataset.id);if(mobile())setTab('view')}};
+$('ptName').oninput=e=>{const p=P(sel);p.name=e.target.value;p.dirty=true;save();renderList();renderMap();$('vlabel').textContent=p.name};
+$('hdg').oninput=e=>{const p=P(sel);p.heading=+e.target.value;p.headingSet=true;p.dirty=true;$('hdgVal').textContent=Math.round(p.heading)+'°';refreshArrows();renderMap();save()};
+$('hdg').onchange=()=>render();
+function lv(){const p=P(sel);const n=$('lvNum').value,nm=$('lvName').value.trim();p.level=nm?{number:n===''?0:+n,name:nm}:null;p.dirty=true;save()}
+$('lvNum').oninput=lv;$('lvName').oninput=lv;
+$('bPlace').onclick=()=>{setMode('place');if(mobile())setTab('map')};
+$('bDel').onclick=async()=>{const p=P(sel);if(!p)return;if(!await ask(`למחוק את "${p.name}" מהפרויקט?`,'מחיקה'))return;
+  S.points.forEach(q=>q.links=q.links.filter(l=>l!==p.id));S.points=S.points.filter(q=>q!==p);idb('del',p.id);blobs.delete(p.id);
+  sel=S.points[0]?.id||null;save();render();openViewer()};
+$('pname').oninput=e=>{S.name=e.target.value;save()};
+$('placeId').oninput=e=>{S.placeId=e.target.value.trim();S.points.forEach(p=>p.dirty=true);save();renderChecks()};
+
+/* ---------- readiness ---------- */
+function issues(){
+  const out=[],pts=S.points;
+  if(!pts.length)out.push(['bad','העלו לפחות תמונת 360 אחת']);
+  const np=pts.filter(p=>!placed(p));if(np.length)out.push(['bad',`${np.length} נקודות לא ממוקמות על המפה`]);
+  const nh=pts.filter(p=>!p.headingSet);if(nh.length)out.push(['warn',`${nh.length} נקודות בלי יישור כיוון — החיצים יצאו עקומים`]);
+  if(pts.length>1){const nl=pts.filter(p=>!p.links.length);if(nl.length)out.push(['bad',`${nl.length} נקודות לא מחוברות לסיור`])}
+  pts.forEach(p=>p.links.forEach(l=>{const q=P(l);if(q&&placed(p)&&placed(q)&&p.id<q.id){const d=dist(p,q);if(d>MAX_LINK)out.push(['warn',`${idx(p)}↔${idx(q)}: ${d.toFixed(0)} מ' — רחוק מדי, גוגל עלולה להתעלם`]);if(d<.5)out.push(['warn',`${idx(p)}↔${idx(q)}: פחות מחצי מטר — הנקודות כמעט באותו מקום`])}}));
+  const lo=pts.filter(p=>p.w*p.h/1e6<MIN_MP);if(lo.length)out.push(['warn',`${lo.length} תמונות מתחת ל-7.5MP — יוגדלו אוטומטית`]);
+  const bad=pts.filter(p=>Math.abs(p.w/p.h-2)>.02);if(bad.length)out.push(['bad',`${bad.length} תמונות לא ביחס 2:1`]);
+  if(!S.placeId)out.push(['warn','אין Place ID — הסיור לא יוצמד לכרטיס העסק']);
+  if(pts.some(p=>p.demo))out.push(['bad','יש תמונת דוגמה — מחקו אותה לפני פרסום']);
+  if(!clientId)out.push(['bad','חסר Client ID בהגדרות']);
+  if(!out.length)out.push(['ok','הכול מוכן לפרסום']);
+  return out;
+}
+function renderChecks(){const is=issues();$('checks').innerHTML=is.map(([k,t])=>`<li class="${k}">${esc(t)}</li>`).join('');$('bPub').disabled=is.some(i=>i[0]==='bad');renderSteps()}
+function renderSteps(){
+  const pts=S.points,d=[pts.length>0,pts.length&&pts.every(placed),pts.length&&pts.every(p=>p.headingSet),pts.length&&(pts.length===1||pts.every(p=>p.links.length)),pts.length&&pts.every(p=>p.photoId&&!p.dirty)];
+  const nm=['העלאה','מיקום','כיוון','חיבורים','פרסום'];const now=d.indexOf(false);
+  $('steps').innerHTML=nm.map((n,i)=>`<span class="step${d[i]?' done':i===now?' now':''}"><b>${d[i]?'✓':i+1}</b>${n}</span>`).join('');
+}
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:false,attributionControl:true,maxZoom:22}).setView([31.7818,35.2185],19);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Esri'});
+const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:22,attribution:'© OpenStreetMap'});
+sat.addTo(map);let isSat=true;
+$('mLayer').onclick=()=>{if(isSat){map.removeLayer(sat);osm.addTo(map)}else{map.removeLayer(osm);sat.addTo(map)}isSat=!isSat};
+const markers=new Map();const lines=L.layerGroup().addTo(map);
+function coneSvg(sel){return `<svg viewBox="0 0 46 46" width="46" height="46"><path d="M23 23 L${sel?'11 0 Q23 -4 35 0':'16 3 Q23 0 30 3'}Z" fill="${sel?'#3cc6d6':'#ff5a4e'}" opacity="${sel?.55:.7}"/></svg>`}
+function renderMap(){
+  for(const [id,m] of markers)if(!P(id)||!placed(P(id))){map.removeLayer(m);markers.delete(id)}
+  S.points.forEach((p,i)=>{
+    if(!placed(p))return;
+    const cls=`mk${p.id===sel?' sel':''}${p.id===linkFrom?' from':''}`;
+    const html=`<div class="${cls}"><div class="cone" style="transform:rotate(${p.heading}deg)">${p.headingSet||p.id===sel?coneSvg(p.id===sel):''}</div><div class="dot">${i+1}</div></div>`;
+    let m=markers.get(p.id);
+    const icon=L.divIcon({className:'',html,iconSize:[46,46],iconAnchor:[23,23]});
+    if(!m){m=L.marker([p.lat,p.lng],{icon,draggable:true,keyboard:false}).addTo(map);
+      m.on('click',()=>onMarker(p.id));
+      m.on('dragend',()=>{const q=P(p.id),ll=m.getLatLng();q.lat=ll.lat;q.lng=ll.lng;q.dirty=true;save();render()});
+      markers.set(p.id,m)}
+    else{m.setLatLng([p.lat,p.lng]);m.setIcon(icon)}
+  });
+  lines.clearLayers();
+  S.points.forEach(p=>p.links.forEach(l=>{const q=P(l);if(q&&p.id<q.id&&placed(p)&&placed(q)){
+    const d=dist(p,q);const far=d>MAX_LINK;
+    L.polyline([[p.lat,p.lng],[q.lat,q.lng]],{color:far?'#ffb648':'#3cc6d6',weight:4,opacity:.9,dashArray:far?'6 6':null}).addTo(lines)
+      .bindTooltip(`${d.toFixed(1)} מ'`,{permanent:true,direction:'center',className:'dl'});
+  }}));
+}
+function onMarker(id){
+  if(mode==='link'){
+    if(!linkFrom){linkFrom=id;hint('עכשיו לחצו על הנקודה השנייה');renderMap();return}
+    if(linkFrom!==id)toggleLink(linkFrom,id);
+    linkFrom=null;hint('לחצו על נקודה, ואז על נקודה נוספת כדי לחבר או לנתק');renderMap();return}
+  if(mode==='align'){alignAt(P(id));return}
+  select(id);
+}
+function toggleLink(a,b){const A=P(a),B=P(b);const has=A.links.includes(b);
+  if(has){A.links=A.links.filter(x=>x!==b);B.links=B.links.filter(x=>x!==a)}else{A.links.push(b);B.links.push(a)}
+  A.dirty=B.dirty=true;save();render();refreshArrows();toast(has?`נותק ${idx(A)}↔${idx(B)}`:`חובר ${idx(A)}↔${idx(B)}`)}
+map.on('click',e=>{
+  if(mode==='place'&&sel){const p=P(sel);const first=!placed(p);p.lat=e.latlng.lat;p.lng=e.latlng.lng;p.dirty=true;
+    const nx=S.points.find(q=>!placed(q));setMode(null);save();render();
+    if(nx&&first){select(nx.id);setMode('place');hint(`מקמו את נקודה ${idx(nx)} · ${nx.name}`)}else toast('הנקודה מוקמה · אפשר לגרור לתיקון');return}
+  if(mode==='align')alignAt(e.latlng);
+});
+function setMode(m){mode=mode===m?null:m;linkFrom=null;
+  $('mLink').classList.toggle('on',mode==='link');$('vAlign').classList.toggle('on',mode==='align');$('cross').classList.toggle('on',mode==='align');
+  hint(mode==='place'?`לחצו על המפה במקום שבו עמדה המצלמה (${P(sel)?.name||''})`:mode==='link'?'לחצו על נקודה, ואז על נקודה נוספת כדי לחבר או לנתק':mode==='align'?'סובבו את ה-360 כך שמשהו מוכר (דלת, עמוד, פינה) יהיה בצלב — ואז לחצו עליו במפה':'');renderMap()}
+$('mLink').onclick=()=>setMode('link');
+$('mAuto').onclick=()=>{
+  const pts=S.points.filter(placed);if(pts.length<2){toast('צריך לפחות שתי נקודות ממוקמות');return}
+  modal(`<h3>חיבור אוטומטי</h3><p class="muted">מחבר כל נקודה לשכנות הקרובות אליה, ותמיד מוודא שכל הסיור מחובר ברצף אחד.</p>
+  <label class="f">מרחק מקסימלי בין נקודות: <b id="amv">8</b> מ'</label><input type="range" id="am" min="2" max="25" value="8" style="padding:0">
+  <label class="f"><input type="checkbox" id="akeep" checked style="width:auto;min-height:0"> לשמור חיבורים קיימים</label>
+  <div class="row" style="margin-top:16px"><button class="pri" id="aGo">חבר</button><button class="ghost" data-close>ביטול</button></div>`);
+  $('am').oninput=e=>$('amv').textContent=e.target.value;
+  $('aGo').onclick=()=>{const max=+$('am').value;if(!$('akeep').checked)S.points.forEach(p=>p.links=[]);
+    const add=(a,b)=>{if(!a.links.includes(b.id)){a.links.push(b.id);b.links.push(a.id);a.dirty=b.dirty=true}};
+    for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)if(dist(pts[i],pts[j])<=max)add(pts[i],pts[j]);
+    // minimum spanning tree guarantees one connected tour
+    const inT=new Set([pts[0].id]);while(inT.size<pts.length){let best=null;for(const a of pts)if(inT.has(a.id))for(const b of pts)if(!inT.has(b.id)){const d=dist(a,b);if(!best||d<best[2])best=[a,b,d]}inT.add(best[1].id);add(best[0],best[1])}
+    closeModal();save();render();refreshArrows();toast('החיבורים נוצרו · בדקו בתצוגת סיור')}
+};
+$('bQ').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+async function search(){const q=$('q').value.trim();if(!q)return;
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=he&q='+encodeURIComponent(q));const j=await r.json();
+    if(j[0]){map.setView([+j[0].lat,+j[0].lon],19)}else toast('לא נמצאה כתובת')}catch(e){toast('החיפוש נכשל')}}
+
+/* ---------- 360 viewer ---------- */
+let viewer=null;
+async function openViewer(yaw){
+  const p=P(sel);
+  if(viewer){try{viewer.destroy()}catch(e){}viewer=null}
+  $('vempty').hidden=!!p;$('vtools').hidden=!p;$('compass').toggleAttribute('hidden',!p);$('vlabel').hidden=!p;
+  if(!p)return;
+  $('vlabel').textContent=`${idx(p)} · ${p.name}`;
+  const url=await previewUrl(p.id);if(!url||P(sel)!==p)return;
+  viewer=pannellum.viewer('pano',{type:'equirectangular',panorama:url,autoLoad:true,showControls:false,hfov:105,yaw:yaw??0,hotSpots:[],friction:.2});
+  viewer.on('load',refreshArrows);
+}
+function arrowsFor(p){
+  if(!placed(p))return[];
+  return p.links.map(P).filter(q=>q&&placed(q)).map(q=>({id:'a_'+q.id,pitch:-22,yaw:n180(bearing(p,q)-p.heading),cssClass:'arr',
+    createTooltipFunc:(div)=>{div.innerHTML=`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="#ffffffd9"/><path d="M32 14 L46 38 L32 31 L18 38Z" fill="#ff5a4e"/></svg><span>${esc(idx(q)+' · '+q.name)}</span>`},
+    clickHandlerFunc:()=>go(q.id)}));
+}
+function refreshArrows(){if(!viewer)return;const p=P(sel);if(!p)return;
+  try{(viewer.getConfig().hotSpots||[]).map(h=>h.id).forEach(id=>viewer.removeHotSpot(id));arrowsFor(p).forEach(h=>viewer.addHotSpot(h))}catch(e){}}
+function go(id){const a=P(sel),b=P(id);let y=0;
+  if(viewer&&a)y=n180(a.heading+viewer.getYaw()-b.heading); // keep looking the same real-world direction
+  sel=id;render();openViewer(y)}
+function select(id){if(sel===id)return;sel=id;render();openViewer();const p=P(id);if(placed(p))map.panTo([p.lat,p.lng])}
+function alignAt(ll){const p=P(sel);if(!p||!viewer)return;
+  if(!placed(p)){toast('קודם מקמו את הנקודה על המפה');return}
+  if(ll.id===p.id)return;
+  const b=bearing(p,ll);p.heading=n360(b-viewer.getYaw());p.headingSet=true;p.dirty=true;
+  setMode(null);save();render();refreshArrows();toast(`הכיוון יושר: ${Math.round(p.heading)}° · החיצים עודכנו`)}
+$('vAlign').onclick=()=>{setMode('align');if(mobile())toast('סובבו את ה-360 למשהו מוכר, ואז עברו ללשונית מפה ולחצו עליו',5000)};
+$('vNb').onclick=()=>{const p=P(sel);const nb=p.links.map(P).filter(placed);
+  if(!placed(p)||!nb.length){toast('צריך נקודה ממוקמת עם חיבור אחד לפחות');return}
+  modal(`<h3>יישור לפי נקודה מחוברת</h3><p class="muted">סובבו את ה-360 כך שהמקום שבו עמדה המצלמה בנקודה השנייה יהיה בדיוק במרכז (בצלב), ואז בחרו אותה:</p>
+  <div class="row">${nb.map(q=>`<button data-n="${q.id}">${idx(q)} · ${esc(q.name)}</button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="ghost" data-close>סגירה</button></div>`);
+  $('cross').classList.add('on');
+  $('mcard').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{closeModal();alignAt(P(b.dataset.n))});
+};
+$('vTour').onclick=()=>{tour=!tour;$('vTour').classList.toggle('on',tour);$('vTour').textContent=tour?'■ יציאה מתצוגת סיור':'▶ תצוגת סיור';
+  const vp=$('viewPane');
+  if(tour){vp.style.position='fixed';vp.style.inset='0';vp.style.zIndex='1500';vp.style.display='block'}else{vp.removeAttribute('style')}
+  window.dispatchEvent(new Event('resize'));if(tour)toast('ככה בדיוק החיצים יופיעו בגוגל מפות · לחצו על חץ כדי לעבור')};
+let lastK='';
+function drawCompass(){
+  const p=P(sel);if(!p||!viewer){requestAnimationFrame(drawCompass);return}
+  let yaw=0;try{yaw=viewer.getYaw()}catch(e){}
+  const look=n360(p.heading+yaw);const k=p.id+Math.round(look*2)+p.headingSet;if(k===lastK){requestAnimationFrame(drawCompass);return}lastK=k;
+  const ticks=['צ','מז','ד','מע'].map((t,i)=>{const a=(i*90-look)*D2R;return `<text x="${46+Math.sin(a)*33}" y="${50-Math.cos(a)*33}" text-anchor="middle" font-size="12" font-weight="800" fill="${i?'#9aa3ae':'#ff5a4e'}">${t}</text>`}).join('');
+  $('compass').innerHTML=`<circle cx="46" cy="46" r="44" fill="#1a1d23e6"/><circle cx="46" cy="46" r="24" fill="none" stroke="#2a2f38"/>${ticks}<path d="M46 26 L52 46 L46 42 L40 46Z" fill="#3cc6d6"/><text x="46" y="62" text-anchor="middle" font-size="11" fill="#eef0f3">${p.headingSet?Math.round(look)+'°':'?'}</text>`;
+  const m=markers.get(p.id);if(m){const c=m.getElement()?.querySelector('.cone');if(c)c.style.transform=`rotate(${look}deg)`}
+  requestAnimationFrame(drawCompass);
+}
+requestAnimationFrame(drawCompass);
+
+/* ---------- render all ---------- */
+function render(){renderList();renderMap();renderChecks()}
+
+/* ---------- JPEG / XMP helpers ---------- */
+function gpanoXmp(w,h){return `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/" GPano:ProjectionType="equirectangular" GPano:UsePanoramaViewer="True" GPano:FullPanoWidthPixels="${w}" GPano:FullPanoHeightPixels="${h}" GPano:CroppedAreaImageWidthPixels="${w}" GPano:CroppedAreaImageHeightPixels="${h}" GPano:CroppedAreaLeftPixels="0" GPano:CroppedAreaTopPixels="0"/></rdf:RDF></x:xmpmeta>`}
+function injectXmp(buf,w,h){
+  const b=new Uint8Array(buf);if(b[0]!==0xFF||b[1]!==0xD8)throw new Error('לא JPEG תקין');
+  const hdr=enc.encode('http://ns.adobe.com/xap/1.0/\0'),xmp=enc.encode(gpanoXmp(w,h));
+  const len=2+hdr.length+xmp.length;const seg=new Uint8Array(2+len);seg[0]=0xFF;seg[1]=0xE1;seg[2]=len>>8;seg[3]=len&255;seg.set(hdr,4);seg.set(xmp,4+hdr.length);
+  const keep=[b.subarray(0,2)];let i=2,ins=false;
+  while(i<b.length&&b[i]===0xFF){const m=b[i+1];if(m<0xE0||m>0xEF)break;const L2=(b[i+2]<<8)|b[i+3];const s=b.subarray(i,i+2+L2);
+    const isX=m===0xE1&&dec.decode(s.subarray(4,33)).startsWith('http://ns.adobe.com/xap/1.0/');
+    if(!isX)keep.push(s);i+=2+L2}
+  keep.push(seg);keep.push(b.subarray(i));
+  return new Blob(keep,{type:'image/jpeg'});
+}
+function drawNadir(ctx,W,H,n){
+  const cap=n.deg,y0=Math.floor(H*(1-cap/180));const img=ctx.getImageData(0,y0,W,H-y0),d=img.data;
+  const L2=n.px,lw=n.size,ld=L2.data;
+  for(let y=y0;y<H;y++){const lat=90-(y+.5)/H*180,r=(90+lat)/cap;if(r>1)continue;
+    const a=Math.min(1,(1-r)/.04);
+    for(let x=0;x<W;x++){const lon=((x+.5)/W*360-180)*D2R;const u=Math.min(lw-1,Math.max(0,Math.round((.5+.5*r*Math.sin(lon))*(lw-1)))),v=Math.min(lw-1,Math.max(0,Math.round((.5-.5*r*Math.cos(lon))*(lw-1))));
+      const s=(v*lw+u)*4,o=((y-y0)*W+x)*4;for(let k=0;k<3;k++)d[o+k]=d[o+k]*(1-a)+ld[s+k]*a}}
+  ctx.putImageData(img,0,y0);
+}
+async function prepareUpload(p){
+  const b=await getBlob(p.id);if(!b)throw new Error('התמונה לא נמצאה בדפדפן — העלו אותה מחדש');
+  const mp=p.w*p.h/1e6,needUp=mp<MIN_MP,nad=!!(S.nadir&&S.nadir.on&&S.nadir.px);
+  if(!needUp&&!nad){return p.hasGPano?b:injectXmp(await b.arrayBuffer(),p.w,p.h)}
+  const W=needUp?5760:p.w,H=W/2;const bmp=await createImageBitmap(b);const c=document.createElement('canvas');c.width=W;c.height=H;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(bmp,0,0,W,H);
+  if(nad)drawNadir(ctx,W,H,S.nadir);
+  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.95));
+  return injectXmp(await out.arrayBuffer(),W,H);
+}
+
+/* ---------- nadir logo ---------- */
+let nadirPx=null;
+$('bNadir').onclick=()=>{const n=S.nadir||{on:false,deg:14,bg:'#121418'};
+  modal(`<h3>כיסוי חצובה בלוגו</h3><p class="muted">מדביק את הלוגו שלכם בתחתית כל התמונות, במקום החצובה. נעשה אוטומטית בזמן הפרסום — הקבצים המקוריים לא משתנים.</p>
+  <label class="f">לוגו (PNG/JPG)</label><input type="file" id="nl" accept="image/*">
+  <label class="f">גודל הכיסוי: <b id="ndv">${n.deg}</b>°</label><input type="range" id="nd" min="8" max="25" value="${n.deg}" style="padding:0">
+  <label class="f">צבע רקע</label><input type="color" id="nb" value="${n.bg}" style="height:44px;padding:4px">
+  <canvas id="nprev" width="180" height="180" style="display:block;margin:14px auto;border-radius:50%;background:#0f1115"></canvas>
+  <div class="row"><button class="pri" id="nOn">הפעלה</button><button class="ghost" id="nOff">כיבוי</button></div>`);
+  let logo=null;const prev=()=>{const c=$('nprev').getContext('2d');c.clearRect(0,0,180,180);c.save();c.beginPath();c.arc(90,90,90,0,7);c.clip();c.fillStyle=$('nb').value;c.fillRect(0,0,180,180);
+    if(logo){const s=Math.min(130/logo.width,130/logo.height);c.drawImage(logo,90-logo.width*s/2,90-logo.height*s/2,logo.width*s,logo.height*s)}c.restore()};prev();
+  $('nl').onchange=async e=>{const f=e.target.files[0];if(f){logo=await createImageBitmap(f);prev()}};
+  $('nb').oninput=prev;$('nd').oninput=e=>$('ndv').textContent=e.target.value;
+  $('nOn').onclick=()=>{if(!logo&&!nadirPx){toast('בחרו לוגו');return}
+    if(logo){const c=document.createElement('canvas');c.width=c.height=1024;const x=c.getContext('2d');x.fillStyle=$('nb').value;x.fillRect(0,0,1024,1024);const s=Math.min(740/logo.width,740/logo.height);x.drawImage(logo,512-logo.width*s/2,512-logo.height*s/2,logo.width*s,logo.height*s);nadirPx=x.getImageData(0,0,1024,1024)}
+    S.nadir={on:true,deg:+$('nd').value,bg:$('nb').value};Object.defineProperty(S.nadir,'px',{value:nadirPx,enumerable:false});Object.defineProperty(S.nadir,'size',{value:1024,enumerable:false});
+    S.points.forEach(p=>p.dirty=true);save();closeModal();toast('הלוגו יודבק בזמן הפרסום')};
+  $('nOff').onclick=()=>{S.nadir=null;save();closeModal();toast('כיסוי החצובה כבוי')};
+};
+
+/* ---------- Google auth ---------- */
+function ensureToken(){return new Promise((res,rej)=>{
+  if(token&&Date.now()<tokenExp-60000)return res(token);
+  if(!clientId){settings();return rej(new Error('חסר Client ID'))}
+  if(!window.google?.accounts?.oauth2)return rej(new Error('ספריית ההתחברות של גוגל עוד לא נטענה — נסו שוב בעוד רגע'));
+  tokenClient=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:SCOPE,callback:r=>{
+    if(r.error)return rej(new Error(r.error_description||r.error));token=r.access_token;tokenExp=Date.now()+r.expires_in*1000;$('acct').textContent='✓ מחובר לגוגל';res(token)},
+    error_callback:e=>rej(new Error(e.message||'ההתחברות בוטלה'))});
+  tokenClient.requestAccessToken({prompt:token?'':'consent'});
+})}
+$('acct').onclick=()=>ensureToken().then(()=>toast('מחובר · אפשר לפרסם')).catch(e=>toast(e.message));
+async function api(path,opt={}){
+  const t=await ensureToken();
+  const r=await fetch(path.startsWith('http')?path:API+path,{...opt,headers:{Authorization:'Bearer '+t,...(opt.body&&!(opt.body instanceof Blob)?{'Content-Type':'application/json'}:{}),...(opt.headers||{})}});
+  const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):{}}catch(e){}
+  if(!r.ok)throw new Error(j?.error?.message||`שגיאה ${r.status}`);return j;
+}
+
+/* ---------- publish ---------- */
+function photoBody(p){
+  const pose={latLngPair:{latitude:p.lat,longitude:p.lng},heading:n360(p.heading)};if(p.level)pose.level=p.level;
+  return pose;
+}
+$('bPub').onclick=async()=>{
+  const pts=S.points;if(!await ask(`לפרסם ${pts.length} נקודות ל-Google Street View? התמונות יהיו ציבוריות בגוגל מפות.`,'פרסום'))return;
+  const bar=$('pbar'),log=$('plog');const total=pts.filter(p=>!p.photoId).length+1;let done=0;const step=m=>{log.textContent=m;bar.style.width=(100*done/total)+'%'};
+  $('bPub').disabled=true;
+  try{
+    await ensureToken();
+    for(const p of pts){if(p.photoId)continue;
+      step(`מכין את ${idx(p)} · ${p.name}…`);const blob=await prepareUpload(p);
+      step(`מעלה את ${idx(p)} · ${p.name} (${(blob.size/1e6).toFixed(1)}MB)…`);
+      const up=await api('/photo:startUpload',{method:'POST'});
+      await api(up.uploadUrl,{method:'POST',body:blob,headers:{'Content-Type':'image/jpeg'}});
+      const body={uploadReference:{uploadUrl:up.uploadUrl},pose:photoBody(p),captureTime:new Date().toISOString()};
+      if(S.placeId)body.places=[{placeId:S.placeId}];
+      const ph=await api('/photo',{method:'POST',body:JSON.stringify(body)});
+      p.photoId=ph.photoId.id;p.shareLink=ph.shareLink||null;done++;save();renderList();
+    }
+    step('מעדכן מיקומים, כיוונים וחיצים…');
+    const reqs=pts.map(p=>{const photo={photoId:{id:p.photoId},pose:photoBody(p),connections:p.links.map(l=>({target:{id:P(l).photoId}}))};
+      const mask=['pose.heading','pose.latLngPair','connections'];if(p.level)mask.push('pose.level');
+      if(S.placeId){photo.places=[{placeId:S.placeId}];mask.push('places')}
+      return {photo,updateMask:mask.join(',')}});
+    for(let i=0;i<reqs.length;i+=20){const r=await api('/photos:batchUpdate',{method:'POST',body:JSON.stringify({updatePhotoRequests:reqs.slice(i,i+20)})});
+      (r.results||[]).forEach((x,k)=>{if(x.status&&x.status.code)throw new Error(`נקודה ${i+k+1}: ${x.status.message}`)})}
+    pts.forEach(p=>p.dirty=false);done=total;step('✓ פורסם! התמונות יופיעו תוך דקות, והחיצים בדרך כלל תוך 24–48 שעות.');save();render();
+    modal(`<h3>הסיור נשלח לגוגל 🎉</h3><p>${pts.length} נקודות הועלו וחוברו.</p><ul class="muted"><li>התמונות מופיעות בגוגל מפות תוך דקות עד שעות.</li><li>החיצים בין הנקודות נכנסים לתוקף בדרך כלל תוך 24–48 שעות.</li><li>לחצו "רענון סטטוס" מחר כדי לראות שהכול "מפורסם".</li></ul>${pts[0].shareLink?`<p><a style="color:var(--acc2)" href="${esc(pts[0].shareLink)}" target="_blank" rel="noopener">פתיחת הנקודה הראשונה בגוגל מפות ↗</a></p>`:''}<button class="pri" data-close>סגירה</button>`);
+  }catch(e){step('✗ '+e.message);toast(e.message,6000)}
+  finally{renderChecks()}
+};
+$('bStat').onclick=async()=>{const ids=S.points.filter(p=>p.photoId);if(!ids.length){toast('עוד לא פורסם כלום');return}
+  try{const q=ids.map(p=>'photoIds='+encodeURIComponent(p.photoId)).join('&');const r=await api('/photos:batchGet?view=BASIC&'+q);
+    (r.results||[]).forEach((x,i)=>{const p=ids[i];if(x.photo){p.status=x.photo.mapsPublishStatus;p.shareLink=x.photo.shareLink||p.shareLink}});save();render();toast('הסטטוס עודכן')}catch(e){toast(e.message,6000)}};
+$('bMine').onclick=async()=>{
+  modal('<h3>התמונות שלי בגוגל</h3><p class="muted">טוען…</p>');
+  try{let all=[],pt='';do{const r=await api('/photos?view=BASIC&pageSize=100'+(pt?'&pageToken='+encodeURIComponent(pt):''));all=all.concat(r.photos||[]);pt=r.nextPageToken}while(pt&&all.length<500);
+    const st={PUBLISHED:'מפורסם',REJECTED_UNKNOWN:'נדחה'};
+    $('mcard').innerHTML=`<h3>התמונות שלי בגוגל (${all.length})</h3><div class="grid">${all.map(p=>`<figure><img src="${esc(p.thumbnailUrl||'')}" alt=""><figcaption>${esc(st[p.mapsPublishStatus]||'בעיבוד')} · ${esc((p.connections||[]).length)} חיצים<br>${p.shareLink?`<a style="color:var(--acc2)" href="${esc(p.shareLink)}" target="_blank" rel="noopener">פתיחה ↗</a> · `:''}<a href="#" style="color:var(--bad)" data-del="${esc(p.photoId.id)}">מחיקה</a></figcaption></figure>`).join('')||'<p class="muted">אין תמונות.</p>'}</div><div class="row" style="margin-top:14px"><button class="ghost" data-close>סגירה</button></div>`;
+    $('mcard').querySelectorAll('[data-del]').forEach(a=>a.onclick=async e=>{e.preventDefault();const id=a.dataset.del;
+      if(!await ask('למחוק את התמונה מגוגל מפות? אי אפשר לבטל.','מחיקה מגוגל'))return;
+      try{await api('/photo/'+encodeURIComponent(id),{method:'DELETE'});S.points.forEach(p=>{if(p.photoId===id){p.photoId=null;p.status=null;p.dirty=true}});save();render();toast('נמחקה מגוגל')}catch(err){toast(err.message,6000)}});
+  }catch(e){$('mcard').innerHTML=`<h3>שגיאה</h3><p>${esc(e.message)}</p><button data-close>סגירה</button>`}
+};
+
+/* ---------- settings ---------- */
+function settings(){
+  modal(`<h3>הגדרות חיבור לגוגל</h3>
+  <label class="f" for="cid">OAuth Client ID</label><input id="cid" dir="ltr" value="${esc(clientId)}" placeholder="xxxx.apps.googleusercontent.com">
+  <p class="small muted">הכתובת של הדף הזה, שצריך לרשום ב-Google Cloud תחת Authorized JavaScript origins: <code>${esc(location.origin)}</code></p>
+  <details><summary style="cursor:pointer;color:var(--acc2)">איך משיגים Client ID (פעם אחת)</summary><ol class="small">
+  <li>נכנסים ל-<a style="color:var(--acc2)" href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> ויוצרים פרויקט חדש.</li>
+  <li>APIs &amp; Services ← Library ← מחפשים <b>Street View Publish API</b> ← Enable.</li>
+  <li>OAuth consent screen ← External ← ממלאים שם ומייל ← ב-Test users מוסיפים את המייל שלכם.</li>
+  <li>Credentials ← Create credentials ← OAuth client ID ← Web application.</li>
+  <li>ב-Authorized JavaScript origins מדביקים את הכתובת שלמעלה ← Create.</li>
+  <li>מעתיקים את ה-Client ID ומדביקים כאן.</li></ol></details>
+  <div class="row" style="margin-top:14px"><button class="pri" id="cSave">שמירה</button><button class="ghost" data-close>סגירה</button></div>`);
+  $('cSave').onclick=()=>{clientId=$('cid').value.trim();try{localStorage.setItem('h360_client',clientId)}catch(e){}token=null;closeModal();renderChecks();toast('נשמר')};
+}
+$('bSet').onclick=settings;
+
+/* ---------- project import/export ---------- */
+$('bExp').onclick=()=>{const data=JSON.stringify({...S,points:S.points.map(p=>({...p,thumb:undefined}))},null,1);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=(S.name||'tour')+'.h360.json';a.click()};
+$('bImp').onclick=()=>$('impFile').click();
+$('impFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());
+  j.points.forEach(p=>{const o=P(p.id);if(o)Object.assign(o,{...p,thumb:o.thumb})});S.name=j.name;S.placeId=j.placeId;save();$('pname').value=S.name||'';$('placeId').value=S.placeId||'';render();toast('המיקומים, הכיוונים והחיבורים יובאו לתמונות עם אותו מזהה')}catch(err){toast('קובץ לא תקין')}};
+$('bNew').onclick=async()=>{if(!await ask('להתחיל פרויקט חדש? הפרויקט הנוכחי יימחק מהדפדפן (מה שפורסם בגוגל נשאר).','פרויקט חדש'))return;
+  S.points.forEach(p=>idb('del',p.id));S={name:'',placeId:'',points:[],nadir:null};sel=null;blobs.clear();save();$('pname').value='';$('placeId').value='';render();openViewer()};
+
+/* ---------- תמונת דוגמה (כדי לנסות בלי תמונות) ---------- */
+async function addDemo(){const W=4096,H=2048,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const sky=g.createLinearGradient(0,0,0,H/2);sky.addColorStop(0,'#2a5d8f');sky.addColorStop(1,'#bcd7ee');g.fillStyle=sky;g.fillRect(0,0,W,H/2);
+  const gr=g.createLinearGradient(0,H/2,0,H);gr.addColorStop(0,'#8a8f96');gr.addColorStop(1,'#3a3f46');g.fillStyle=gr;g.fillRect(0,H/2,W,H/2);
+  g.fillStyle='#5f7f6a';for(let x=0;x<W;x+=8){const h=60+40*Math.sin(x/170)+25*Math.sin(x/53);g.fillRect(x,H/2-h,8,h)}
+  g.strokeStyle='rgba(255,255,255,.25)';g.lineWidth=3;for(let i=1;i<10;i++){const y=H/2+(H/2)*Math.pow(i/10,1.6);g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  for(let i=0;i<32;i++){const x=i/32*W;g.beginPath();g.moveTo(x,H/2);g.lineTo(x,H);g.stroke()}
+  g.font='800 120px Heebo,sans-serif';g.textAlign='center';['צפון','מזרח','דרום','מערב'].forEach((t,i)=>{const x=(i/4*W+W/2)%W;g.fillStyle=i?'#ffffff':'#ff5a4e';g.fillText(t,x,H/2-190)});
+  g.font='700 64px Heebo,sans-serif';g.fillStyle='rgba(255,255,255,.85)';g.fillText('תמונת דוגמה · הלר 360',W/2,H/2+260);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));const f=new File([blob],'דוגמה 360.jpg',{type:'image/jpeg'});f.demo=true;
+  await addFiles([f]);toast('נוספה תמונת דוגמה · מקמו אותה על המפה ונסו את כל השלבים',4500)}
+$('wDemo').onclick=addDemo;$('wUp').onclick=()=>$('file').click();
+/* ---------- PWA: התקנה ועבודה בלי רשת ---------- */
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('bInstall').hidden=false});
+$('bInstall').onclick=async()=>{if(!instEv)return;instEv.prompt();const r=await instEv.userChoice.catch(()=>null);instEv=null;$('bInstall').hidden=true;if(r?.outcome==='accepted')toast('הסטודיו הותקן ✓')};
+addEventListener('appinstalled',()=>{$('bInstall').hidden=true});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ---------- boot ---------- */
+try{const s=JSON.parse(localStorage.getItem('h360_proj')||'null');if(s&&s.points){S=s;if(S.nadir)S.nadir.on=false}}catch(e){}
+$('pname').value=S.name||'';$('placeId').value=S.placeId||'';
+sel=S.points[0]?.id||null;render();openViewer();
+const pl=S.points.filter(placed);if(pl.length)map.fitBounds(pl.map(p=>[p.lat,p.lng]),{maxZoom:20,padding:[60,60]});
+if(!clientId)setTimeout(()=>toast('התחילו בהעלאת תמונות · את החיבור לגוגל מגדירים ב"הגדרות"',5000),800);
+}
+</script>
+</body>
+</html>
